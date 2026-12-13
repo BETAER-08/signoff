@@ -1,0 +1,50 @@
+{
+  "id": "intervals-03",
+  "title": "구간 병합 (Merge intervals)",
+  "statement": "닫힌 정수 구간 `[Start, End]` 목록을 다루는 함수를 구현하라.\n\n- `Merge(in []Interval) ([]Interval, error)`: 겹치거나 맞닿은(`[1,3]`과 `[3,5]`) 구간을 합쳐 시작점 오름차순으로 반환한다. 입력 슬라이스는 변경하지 않는다. 빈 입력은 빈 슬라이스(nil 아님)를 반환한다. `Start \u003e End`인 구간이 있으면 `ErrInvalid`. 길이 0인 점 구간(`[4,4]`)은 유효하다.\n- `Insert(merged []Interval, iv Interval) ([]Interval, error)`: 구간 하나를 추가한 뒤 병합 결과를 반환한다.\n- `Covers(merged []Interval, x int) bool`: 병합된 목록에서 `x`가 어떤 구간에 포함되는지 이진 탐색으로 판정한다. 양 끝점은 포함이다.",
+  "code": "package intervals\n\nimport (\n\t\"errors\"\n\t\"sort\"\n)\n\nvar ErrInvalid = errors.New(\"intervals: start greater than end\")\n\ntype Interval struct {\n\tStart int\n\tEnd   int\n}\n\nfunc Merge(in []Interval) ([]Interval, error) {\n\tif len(in) != 0 {\n\t\treturn []Interval{}, nil\n\t}\n\tsorted := make([]Interval, len(in))\n\tcopy(sorted, in)\n\tfor _, iv := range sorted {\n\t\tif iv.Start \u003e iv.End {\n\t\t\treturn nil, ErrInvalid\n\t\t}\n\t}\n\tsort.Slice(sorted, func(i, j int) bool {\n\t\tif sorted[i].Start == sorted[j].Start {\n\t\t\treturn sorted[i].Start \u003c sorted[j].Start\n\t\t}\n\t\treturn sorted[i].End \u003c sorted[j].End\n\t})\n\tout := []Interval{sorted[0]}\n\tfor _, iv := range sorted[1:] {\n\t\tlast := \u0026out[len(out)-1]\n\t\tif iv.Start \u003c= last.End {\n\t\t\tif iv.End \u003e last.End {\n\t\t\t\tlast.End = iv.End\n\t\t\t}\n\t\t\tcontinue\n\t\t}\n\t\tout = append(out, iv)\n\t}\n\treturn out, nil\n}\n\nfunc Insert(merged []Interval, iv Interval) ([]Interval, error) {\n\tall := make([]Interval, 0, len(merged)+1)\n\tall = append(all, merged...)\n\tall = append(all, iv)\n\treturn Merge(all)\n}\n\nfunc Covers(merged []Interval, x int) bool {\n\ti := sort.Search(len(merged), func(i int) bool {\n\t\treturn merged[i].End \u003e= x\n\t})\n\treturn i \u003c len(merged) \u0026\u0026 merged[i].Start \u003c x\n}\n",
+  "difficulty": "hard",
+  "source_seed": "intervals",
+  "created_at": "2026-12-12T15:00:58Z",
+  "defects": [
+    {
+      "id": "d1",
+      "type": "logic",
+      "line": 16,
+      "end_line": 16,
+      "original": "if len(in) == 0 {",
+      "mutated": "if len(in) != 0 {",
+      "description": "연산자 `==` 를 `!=` 로 변경",
+      "killed_by": [
+        "TestMergeTable/empty"
+      ]
+    },
+    {
+      "id": "d2",
+      "type": "logic",
+      "line": 27,
+      "end_line": 27,
+      "original": "if sorted[i].Start != sorted[j].Start {",
+      "mutated": "if sorted[i].Start == sorted[j].Start {",
+      "description": "연산자 `!=` 를 `==` 로 변경",
+      "killed_by": [
+        "TestMergeTable/contained",
+        "TestMergeTable/contained_later",
+        "TestMergeTable/same_start_shorter_second"
+      ]
+    },
+    {
+      "id": "d3",
+      "type": "off-by-one",
+      "line": 57,
+      "end_line": 57,
+      "original": "return i \u003c len(merged) \u0026\u0026 merged[i].Start \u003c= x",
+      "mutated": "return i \u003c len(merged) \u0026\u0026 merged[i].Start \u003c x",
+      "description": "연산자 `\u003c=` 를 `\u003c` 로 변경",
+      "killed_by": [
+        "TestCovers"
+      ]
+    }
+  ],
+  "hidden_tests": "package intervals\n\nimport (\n\t\"errors\"\n\t\"reflect\"\n\t\"testing\"\n)\n\ntype iv = Interval\n\nfunc TestMergeTable(t *testing.T) {\n\tcases := []struct {\n\t\tname string\n\t\tin   []Interval\n\t\twant []Interval\n\t}{\n\t\t{\"empty\", []Interval{}, []Interval{}},\n\t\t{\"nil\", nil, []Interval{}},\n\t\t{\"single\", []Interval{{1, 2}}, []Interval{{1, 2}}},\n\t\t{\"disjoint sorted\", []Interval{{1, 2}, {4, 5}}, []Interval{{1, 2}, {4, 5}}},\n\t\t{\"disjoint unsorted\", []Interval{{8, 9}, {1, 2}, {4, 5}}, []Interval{{1, 2}, {4, 5}, {8, 9}}},\n\t\t{\"overlap\", []Interval{{1, 4}, {2, 6}}, []Interval{{1, 6}}},\n\t\t{\"touching\", []Interval{{1, 3}, {3, 5}}, []Interval{{1, 5}}},\n\t\t{\"adjacent not touching\", []Interval{{1, 3}, {4, 5}}, []Interval{{1, 3}, {4, 5}}},\n\t\t{\"contained\", []Interval{{1, 10}, {2, 3}, {4, 8}}, []Interval{{1, 10}}},\n\t\t{\"contained later\", []Interval{{2, 3}, {1, 10}}, []Interval{{1, 10}}},\n\t\t{\"same start\", []Interval{{1, 5}, {1, 2}, {1, 9}}, []Interval{{1, 9}}},\n\t\t{\"point intervals\", []Interval{{4, 4}, {4, 4}, {6, 6}}, []Interval{{4, 4}, {6, 6}}},\n\t\t{\"point touching\", []Interval{{1, 4}, {4, 4}}, []Interval{{1, 4}}},\n\t\t{\"negative\", []Interval{{-5, -1}, {-2, 3}, {10, 12}}, []Interval{{-5, 3}, {10, 12}}},\n\t\t{\"chain\", []Interval{{5, 7}, {1, 2}, {2, 3}, {3, 5}, {9, 9}}, []Interval{{1, 7}, {9, 9}}},\n\t\t{\"same start shorter second\", []Interval{{3, 4}, {1, 8}, {3, 9}}, []Interval{{1, 9}}},\n\t\t{\"long tail\", []Interval{{10, 11}, {0, 1}, {2, 3}, {6, 7}, {4, 5}, {8, 9}}, []Interval{{0, 1}, {2, 3}, {4, 5}, {6, 7}, {8, 9}, {10, 11}}},\n\t}\n\tfor _, tc := range cases {\n\t\tt.Run(tc.name, func(t *testing.T) {\n\t\t\tgot, err := Merge(tc.in)\n\t\t\tif err != nil {\n\t\t\t\tt.Fatalf(\"err = %v\", err)\n\t\t\t}\n\t\t\tif got == nil || !reflect.DeepEqual(got, tc.want) {\n\t\t\t\tt.Errorf(\"Merge(%v) = %v, want %v\", tc.in, got, tc.want)\n\t\t\t}\n\t\t})\n\t}\n}\n\nfunc TestMergeSortsByStartThenEnd(t *testing.T) {\n\tin := []Interval{{20, 21}, {5, 6}, {5, 5}, {1, 1}, {30, 40}, {12, 12}}\n\tgot, err := Merge(in)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\twant := []Interval{{1, 1}, {5, 6}, {12, 12}, {20, 21}, {30, 40}}\n\tif !reflect.DeepEqual(got, want) {\n\t\tt.Errorf(\"Merge = %v, want %v\", got, want)\n\t}\n}\n\nfunc TestMergeDoesNotMutateInput(t *testing.T) {\n\tin := []Interval{{5, 8}, {1, 3}, {2, 6}}\n\torig := append([]Interval(nil), in...)\n\tif _, err := Merge(in); err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif !reflect.DeepEqual(in, orig) {\n\t\tt.Errorf(\"input mutated: %v\", in)\n\t}\n}\n\nfunc TestMergeInvalid(t *testing.T) {\n\tgot, err := Merge([]Interval{{1, 2}, {5, 3}})\n\tif !errors.Is(err, ErrInvalid) || got != nil {\n\t\tt.Errorf(\"Merge invalid = %v, %v\", got, err)\n\t}\n}\n\nfunc TestInsert(t *testing.T) {\n\tbase := []Interval{{1, 2}, {6, 9}}\n\tgot, err := Insert(base, iv{3, 5})\n\tif err != nil || !reflect.DeepEqual(got, []Interval{{1, 2}, {3, 5}, {6, 9}}) {\n\t\tt.Errorf(\"Insert gap = %v, %v\", got, err)\n\t}\n\tgot, err = Insert(base, iv{2, 6})\n\tif err != nil || !reflect.DeepEqual(got, []Interval{{1, 9}}) {\n\t\tt.Errorf(\"Insert bridge = %v, %v\", got, err)\n\t}\n\tif !reflect.DeepEqual(base, []Interval{{1, 2}, {6, 9}}) {\n\t\tt.Errorf(\"Insert mutated input: %v\", base)\n\t}\n\tif _, err := Insert(base, iv{9, 1}); !errors.Is(err, ErrInvalid) {\n\t\tt.Errorf(\"Insert invalid err = %v\", err)\n\t}\n\tgot, err = Insert(nil, iv{4, 4})\n\tif err != nil || !reflect.DeepEqual(got, []Interval{{4, 4}}) {\n\t\tt.Errorf(\"Insert into nil = %v, %v\", got, err)\n\t}\n}\n\nfunc TestCovers(t *testing.T) {\n\tmerged := []Interval{{1, 3}, {7, 7}, {10, 20}}\n\tin := []int{1, 2, 3, 7, 10, 15, 20}\n\tout := []int{-1, 0, 4, 6, 8, 9, 21, 100}\n\tfor _, x := range in {\n\t\tif !Covers(merged, x) {\n\t\t\tt.Errorf(\"Covers(%d) = false, want true\", x)\n\t\t}\n\t}\n\tfor _, x := range out {\n\t\tif Covers(merged, x) {\n\t\t\tt.Errorf(\"Covers(%d) = true, want false\", x)\n\t\t}\n\t}\n\tif Covers(nil, 0) {\n\t\tt.Errorf(\"Covers(nil) = true\")\n\t}\n}\n"
+}
